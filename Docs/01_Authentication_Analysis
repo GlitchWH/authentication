@@ -1,1 +1,89 @@
+==================================================
+Authentication Lab 1: Username Enumeration via Different Responses
+==================================================
 
+=======================
+WHAT THIS LAB IS ABOUT
+=======================
+
+The login page gives a different message depending on whether the username exists.
+An invalid username returns "Invalid username", while a valid username with a wrong password returns "Incorrect password".
+The account uses a predictable username and password, which appear in the candidate wordlists.
+
+Goal: find a valid username, brute-force its password, and access the account page.
+
+==============================
+HOW THE WEBSITE NORMALLY WORKS
+==============================
+
+You submit a username and password to the login form, and the server checks both.
+A wrong password gives an error, and a correct pair redirects you to the account page.
+
+=======================
+ WHAT IS THE PROBLEM
+=======================
+
+The error message reveals whether a username exists. An attacker can test many usernames quickly and
+learn which ones are valid, then focus the password guessing on those accounts.
+
+===========================
+THREE THINGS TO UNDERSTAND
+===========================
+
+Username enumeration: Using differences in the response to learn which usernames are real.
+Brute force: Trying a list of likely passwords against one known username.
+Status 302: A redirect after a successful login. The lab's responses show 302 only for the correct password.
+
+======================================
+THE ATTACK
+======================================
+
+Step 1: Send each candidate username with a dummy password. Most responses say "Invalid username".
+The one that says "Incorrect password" is valid.
+
+Step 2: Send the candidate passwords against that username. Most responses return 200.
+The one that returns 302 is the correct password.
+
+Step 3: Log in with that pair and open the account page.
+
+============================
+HOW TO SOLVE IT MANUALLY
+============================
+
+Submit an invalid login with Burp running, and send the POST /login request to Intruder.
+Run a Sniper attack on the username with the candidate list, and find the entry whose response says "Incorrect password".
+Run a second Sniper attack on the password for that username, and find the entry with status 302.
+Log in with the pair and open My account. The lab is solved.
+
+=========================
+WHAT THIS SCRIPT DOES
+=========================
+
+* It loads the candidate usernames and passwords from two text files you save from the lab page.
+* It fetches the login page for a CSRF token when one exists, then sends each login attempt with a fresh session.
+* It stops at the first username whose response does not contain "Invalid username".
+* It tries passwords against that username and stops at the first 302 redirect, which means a successful login.
+* It opens the account page to confirm the login worked.
+
+=============================
+WHY THIS HAPPENS
+=============================
+
+The application reveals whether a username exists by giving a different error for each case.
+Once the attacker knows the username is valid, they only need to guess the password, which is much less work.
+
+=============================
+HOW TO PREVENT THIS
+=============================
+
+Return the same generic message for every failed login, such as "Invalid username or password".
+Take the same amount of time to respond whether or not the username exists.
+Rate-limit or lock out repeated failed attempts, and add multi-factor authentication.
+Do not use predictable usernames or common passwords.
+
+=============================
+ KEY POINTS TO REMEMBER
+=============================
+Different error messages for different failures leak which usernames exist.
+Enumeration reduces a brute-force attack from two unknowns to one.
+Use one generic error for all failed logins, and enforce rate limits.
