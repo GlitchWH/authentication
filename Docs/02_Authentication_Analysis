@@ -1,1 +1,83 @@
+==================================================
+Authentication Lab 2: 2FA Simple Bypass
+==================================================
 
+=======================
+WHAT THIS LAB IS ABOUT
+=======================
+
+The login uses two steps. The first step checks the username and password, and the second step asks for a verification code
+that is emailed to the account owner. We have our own login but not the victim's code.
+The second step is not enforced on the account page, so we can skip it.
+
+Goal: access Carlos's account page without his verification code.
+
+==============================
+HOW THE WEBSITE NORMALLY WORKS
+==============================
+
+You log in with a username and password. The server then sends a verification code to your email and asks for it.
+Only after the correct code does the server give you access to your account page.
+
+=======================
+ WHAT IS THE PROBLEM
+=======================
+
+The server marks the user as partly logged in after the password step, but it does not check that the code was entered
+before serving protected pages. Any request to /my-account works once the password is accepted.
+
+===========================
+THREE THINGS TO UNDERSTAND
+===========================
+
+Two-factor authentication (2FA): A second check, here an emailed code, that proves the user controls a second factor.
+Partial login: The state after the password is correct but before the code is entered. The session is not yet fully trusted.
+Access control on the page: The protected page must confirm the second step was completed. Here it does not.
+
+======================================
+THE ATTACK
+======================================
+
+We log in as carlos with his password, which gives a partial login and sends the code to his email.
+We never enter the code. Instead we request /my-account directly. The server returns the page because it checks only the session, not the code.
+
+============================
+HOW TO SOLVE IT MANUALLY
+============================
+
+Log in as wiener:peter, click the email client to read the code, and note the URL of your account page.
+Log out, then log in as carlos:montoya.
+At the verification code prompt, change the URL to /my-account. Carlos's account page loads, and the lab is solved.
+
+=========================
+WHAT THIS SCRIPT DOES
+=========================
+
+* It asks for the lab URL and gets the login page, using the CSRF token when one is present.
+* It posts Carlos's username and password. This completes the first factor and triggers the 2FA prompt.
+* It requests /my-account without any verification code.
+* It checks the response for "carlos" and reports whether the account page loaded.
+
+The script does not need wiener's login, because the bypass only uses the victim's first factor.
+
+=============================
+WHY THIS HAPPENS
+=============================
+
+The application only checks that the first factor passed before it trusts the session for the next step.
+An attacker who has the password can skip the second factor by requesting the protected page directly.
+
+=============================
+HOW TO PREVENT THIS
+=============================
+
+Do not issue an authenticated session until every factor has been verified.
+Check the 2FA state on every protected request, not only on the verification page.
+Rate-limit verification attempts and expire codes quickly.
+
+=============================
+ KEY POINTS TO REMEMBER
+=============================
+A second factor is only effective if every protected page enforces it.
+Skipping a verification step by changing the URL is a common access control flaw.
+Partial login states must not grant access to account pages.
