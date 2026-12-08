@@ -1,1 +1,91 @@
+==================================================
+Authentication Lab 3: Password Reset Broken Logic
+==================================================
 
+=======================
+WHAT THIS LAB IS ABOUT
+=======================
+
+The site has a password reset feature. A reset email contains a token in the URL, which should prove the person resetting the
+password owns the account. The final step, which sets the new password, does not check that token.
+We can reset any account, including Carlos's, by sending the reset form with his username and no valid token.
+
+Goal: reset Carlos's password, then log in and open his account page.
+
+==============================
+HOW THE WEBSITE NORMALLY WORKS
+==============================
+
+You request a reset for your username. The server emails you a link with a temporary token.
+When you open the link and submit a new password, the server should check the token and the username it belongs to.
+
+=======================
+ WHAT IS THE PROBLEM
+=======================
+
+The server checks the token only when the reset link is opened, not when the new password is submitted.
+The submitted form also takes the username from a hidden field, which the attacker can change.
+Together, these let an attacker reset any account without access to its email.
+
+===========================
+THREE THINGS TO UNDERSTAND
+===========================
+
+Reset token: A secret value, sent by email, that should be required to change the password.
+Hidden username field: The form sends the account name back to the server. The server trusts it without checking the token against it.
+Broken logic: The reset process has a missing check at the final step, so the rest of the flow is never enforced.
+
+======================================
+THE ATTACK
+======================================
+
+We submit the new-password form for carlos, with the token parameter empty:
+
+POST /forgot-password?temp-forgot-password-token=
+username=carlos&new-password-1=<new>&new-password-2=<new>
+
+The server accepts the change without a valid token, so Carlos's password becomes the one we chose.
+We then log in as carlos with that password and open /my-account.
+
+============================
+HOW TO SOLVE IT MANUALLY
+============================
+
+Request a reset for wiener, open the email, and reset wiener's password to confirm the flow works.
+In Burp, send the POST /forgot-password request to Repeater and remove the token from the URL and the body.
+Change username to carlos, set a new password, and send it.
+Log in as carlos with the new password and open My account. The lab is solved.
+
+=========================
+WHAT THIS SCRIPT DOES
+=========================
+
+* It asks for the lab URL and loads the reset form to pick up a CSRF token if one is present.
+* It sends the reset form for carlos with an empty token, which the server accepts.
+* It logs in as carlos with the new password, using a separate session.
+* It loads /my-account and checks that carlos's name is on the page.
+
+The script cannot read the reset email, so it does not need wiener's reset. It skips the email step entirely,
+because the bypass does not require the token.
+
+=============================
+WHY THIS HAPPENS
+=============================
+
+The application checks the reset token at one step but not at the step that actually changes the password.
+Trusting a hidden username field makes the problem worse, because the attacker picks which account changes.
+
+=============================
+HOW TO PREVENT THIS
+=============================
+
+Check the token and bind it to the account on the final step, not only when the link is opened.
+Do not take the account name from a hidden form field. Use the username stored with the token on the server.
+Expire the token after one use, and log the user out of other sessions after a password change.
+
+=============================
+ KEY POINTS TO REMEMBER
+=============================
+A token that is checked only at the start of a flow does not protect the end of it.
+Never trust the account identifier sent back from the client.
+Password reset is an authentication feature, so test every step, not only the first one.
