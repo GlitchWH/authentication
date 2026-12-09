@@ -1,0 +1,88 @@
+==================================================
+Authentication Lab 4: Username Enumeration via Subtly Different Responses
+==================================================
+
+=======================
+WHAT THIS LAB IS ABOUT
+=======================
+
+The login page returns the same error message for every failed login, but the message is subtly different for a valid username.
+The valid username's message ends with a trailing space after the full stop, which is invisible on the page.
+The account uses a predictable username and password, which appear in the candidate wordlists.
+
+Goal: find the valid username, brute-force its password, and access the account page.
+
+==============================
+HOW THE WEBSITE NORMALLY WORKS
+==============================
+
+You submit a username and password, and the server checks both.
+A failed login shows "Invalid username or password." and a correct pair redirects you to the account page.
+
+=======================
+ WHAT IS THE PROBLEM
+=======================
+
+The error text is not identical for every case. A valid username produces a response that differs by one character.
+An attacker who compares responses exactly can still learn which usernames exist, even though the message looks the same to a person.
+
+===========================
+THREE THINGS TO UNDERSTAND
+===========================
+
+Subtle enumeration: Differences too small to see on the page, such as a trailing space, still reveal which usernames are valid.
+Exact comparison: The attack compares each response byte by byte against a known-invalid baseline, rather than looking for a keyword.
+Status 302: A successful login redirects. The correct password is the one that returns 302.
+
+======================================
+THE ATTACK
+======================================
+
+Step 1: Send each candidate username with a dummy password. Compare each error message with the baseline.
+The one that differs, with a trailing space, is the valid username.
+
+Step 2: Send the candidate passwords against that username. The one that returns 302 is the correct password.
+
+Step 3: Log in with that pair and open the account page.
+
+============================
+HOW TO SOLVE IT MANUALLY
+============================
+
+Submit an invalid login with Burp running, and send the POST /login request to Intruder.
+Add the username list, and use Grep - Extract on the error message.
+Sort by the extracted column and find the one entry that differs by a trailing space.
+Run a second attack on the password for that username, find the 302, log in, and open My account.
+
+=========================
+WHAT THIS SCRIPT DOES
+=========================
+
+* It loads the candidate usernames and passwords from two text files you save from the lab page.
+* It records the error message for a username that cannot exist, as the baseline.
+* It tests each username and stops at the first one whose message differs from the baseline, comparing the exact text.
+* It tries passwords for that username with redirects turned off, and stops at the first 302.
+* It opens the account page to confirm the login worked.
+
+=============================
+WHY THIS HAPPENS
+=============================
+
+The application builds the error message differently for a valid username, even though the visible text is the same.
+That small difference is enough for an attacker who compares responses exactly, so the username list narrows to one account.
+
+=============================
+HOW TO PREVENT THIS
+=============================
+
+Return exactly the same response for every failed login, including whitespace, headers, and timing.
+Compare responses in tests, not only the visible text, so small differences are caught before release.
+Rate-limit failed attempts, and add multi-factor authentication.
+Do not use predictable usernames or common passwords.
+
+=============================
+ KEY POINTS TO REMEMBER
+=============================
+A difference you cannot see on the page can still leak information.
+Compare responses exactly against a known baseline, not by eye.
+Enumeration cuts a two-unknown brute force down to one unknown.
