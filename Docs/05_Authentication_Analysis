@@ -1,0 +1,93 @@
+==================================================
+Authentication Lab 5: Username Enumeration via Response Timing
+==================================================
+
+=======================
+WHAT THIS LAB IS ABOUT
+=======================
+
+The login page gives the same message for every failed login, and the same status code, so the text does not reveal valid usernames.
+However, the server takes longer to respond when the username is valid and the password is long.
+The lab also blocks an IP address after repeated failures, but it trusts the X-Forwarded-For header to decide which IP that is.
+
+Goal: find the valid username by timing, brute-force its password, and access the account page.
+
+==============================
+HOW THE WEBSITE NORMALLY WORKS
+==============================
+
+You submit a username and password. The server checks the username, and if it exists, it hashes the password to compare it.
+A failed login returns the same error message whatever the reason.
+
+=======================
+ WHAT IS THE PROBLEM
+=======================
+
+The server only hashes the password when the username exists. A long password therefore makes a valid username take noticeably longer
+to respond, which reveals it through timing.
+The IP-based block trusts X-Forwarded-For, which the client sets, so the attacker can avoid the block by changing that header.
+
+===========================
+THREE THINGS TO UNDERSTAND
+===========================
+
+Response timing: The time between sending a request and receiving the response. A slower response can reveal a hidden step on the server.
+Password hashing: Checking a password takes time by design. Skipping that work for unknown usernames is the cause of the timing difference.
+X-Forwarded-For: A header that proxies use to pass along the client's IP. The server trusts it, so the client can set any address.
+
+======================================
+THE ATTACK
+======================================
+
+Step 1: Send each candidate username with a long password. Measure how long each response takes.
+The valid username takes longer, because the server hashes the long password only for it.
+
+Step 2: Confirm the timing by repeating the slowest username a few times.
+
+Step 3: Send the candidate passwords for that username. The correct one returns 302.
+
+Step 4: Log in with that pair and open the account page.
+
+============================
+HOW TO SOLVE IT MANUALLY
+============================
+
+Submit an invalid login in Burp and send the POST /login request to Repeater.
+Add an X-Forwarded-For header, and change its value each time to avoid the IP block.
+Send a long password with each username and note the response times in Burp Intruder, using Pitchfork with Columns for Response received and Response completed.
+Find the username that is consistently slower, then run a password attack for it and find the 302.
+Log in with the pair and open My account. The lab is solved.
+
+=========================
+WHAT THIS SCRIPT DOES
+=========================
+
+* It loads the candidate usernames and passwords from two text files you save from the lab page.
+* It sends every login with a different spoofed X-Forwarded-For address, so the IP block does not trigger.
+* It times each username with a 100-character password and finds the slowest.
+* It repeats the slowest username three times and only accepts it if it stays consistently slow.
+* It tries passwords for that username with redirects turned off, and stops at the first 302.
+
+Timing is noisy, so the repeat check matters. If the lab feels slow, the timing comparison may need a few more repeats.
+
+=============================
+WHY THIS HAPPENS
+=============================
+
+The application does different amounts of work for valid and invalid usernames, and that difference is visible from outside.
+The IP-based protection depends on a header the client controls, so it does not stop a determined attacker.
+
+=============================
+HOW TO PREVENT THIS
+=============================
+
+Do the same work for every login attempt, for example by hashing a dummy password when the username is unknown.
+Rate-limit by account as well as by IP, and do not trust X-Forwarded-For unless the proxy that sets it is controlled.
+Add multi-factor authentication, so a guessed password alone is not enough.
+
+=============================
+ KEY POINTS TO REMEMBER
+=============================
+Timing differences leak information even when every message is identical.
+An IP block is only as strong as the way the IP is identified.
+Make failed logins take the same time whether or not the username exists.
