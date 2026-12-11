@@ -1,1 +1,96 @@
 
+==================================================
+Authentication Lab 6: Broken Brute-Force Protection, IP Block
+==================================================
+
+=======================
+WHAT THIS LAB IS ABOUT
+=======================
+
+The login page blocks an IP address after three failed logins in a row. The block should protect the victim account,
+but the failed-attempt counter is reset whenever someone logs in successfully, even to a different account.
+We can use our own account to reset the counter between each guess against carlos.
+
+Goal: brute-force carlos's password, then log in and open his account page.
+
+==============================
+HOW THE WEBSITE NORMALLY WORKS
+==============================
+
+You submit a username and password. After three failed logins, the server blocks your IP for a while.
+A successful login is meant to show you are a real user, so it is expected to clear your own failures.
+
+=======================
+ WHAT IS THE PROBLEM
+=======================
+
+The counter is reset by any successful login, not only the one for the account that failed.
+An attacker who has a valid account can log in to it between every guess, so the counter never reaches the limit.
+
+===========================
+THREE THINGS TO UNDERSTAND
+===========================
+
+IP-based lockout: A block that stops an IP after repeated failures. It is meant to slow down password guessing.
+Counter reset: The failed-attempt count is cleared after a successful login. Here, that happens even for a different user.
+Ordering: Requests must reach the server in order. Sending one at a time keeps each reset ahead of the next guess.
+
+======================================
+THE ATTACK
+======================================
+
+We alternate two logins:
+
+wiener : peter
+carlos : <candidate password>
+wiener : peter
+carlos : <next candidate password>
+
+Each wiener login succeeds and resets the counter, so the block never triggers.
+The one carlos attempt that returns 302 is the correct password.
+
+============================
+HOW TO SOLVE IT MANUALLY
+============================
+
+Enter an invalid username and password, and send POST /login to Burp Intruder.
+Create a pitchfork attack with payload positions in both username and password.
+Add the attack to a resource pool with maximum concurrent requests set to 1, so requests arrive in order.
+Build a username list alternating wiener and carlos, with wiener first and carlos at least 100 times.
+Build the password list with peter before each candidate, so the pairs line up.
+Start the attack, filter out 200 responses, and find the single 302 for carlos.
+Log in as carlos with that password and open My account. The lab is solved.
+
+=========================
+WHAT THIS SCRIPT DOES
+=========================
+
+* It asks for the lab URL and loads the candidate passwords from passwords.txt.
+* For each candidate, it first logs in as wiener with the correct password, which resets the lab's failed-attempt counter.
+* It then sends one guess for carlos and checks for a 302 redirect, which means a successful login.
+* It stops at the first 302 and confirms that carlos's account page loads.
+* It uses a new session for each attempt, so logins do not carry over between requests.
+
+The script sends requests one at a time, so the order matches the pairs in the attack.
+
+=============================
+WHY THIS HAPPENS
+=============================
+
+The counter is tied to the IP address, and any successful login clears it.
+Because one IP can log in to its own account at will, the attacker can keep guessing without reaching the block.
+
+=============================
+HOW TO PREVENT THIS
+=============================
+
+Track failed attempts per account, not only per IP, and reset the counter only for the account that succeeded.
+Lock or slow down the target account after repeated failures, regardless of other successful logins.
+Add rate limiting that does not depend on a single user's success, and require multi-factor authentication.
+
+=============================
+ KEY POINTS TO REMEMBER
+=============================
+A protection that resets on any success can be defeated by logging in to your own account between guesses.
+Brute-force defences should count failures per target account, not per request source.
+Test lockout logic with two accounts, because the bug often only appears when a second account is involved.
