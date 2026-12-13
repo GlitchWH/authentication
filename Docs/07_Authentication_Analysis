@@ -1,1 +1,91 @@
 
+==================================================
+Authentication Lab 7: Username Enumeration via Account Lock
+==================================================
+
+=======================
+WHAT THIS LAB IS ABOUT
+=======================
+
+The login page locks an account after repeated failed attempts. The lock message only appears for a real username,
+so it reveals which usernames exist. Once a valid username is known, its password can be brute-forced, as long as
+the script waits for the lock to expire between guesses.
+
+Goal: enumerate a valid username, brute-force its password, then access its account page.
+
+==============================
+HOW THE WEBSITE NORMALLY WORKS
+==============================
+
+You submit a username and password. After several failures on a real account, the server locks it for a short time
+and shows a message saying there were too many incorrect login attempts.
+
+=======================
+ WHAT IS THE PROBLEM
+=======================
+
+The lock is applied only to accounts that exist. The "too many incorrect login attempts" message is therefore a
+signal that the username is valid. An attacker who knows the username can then guess its password, pausing whenever
+the lock appears.
+
+===========================
+THREE THINGS TO UNDERSTAND
+===========================
+
+Account lock: A temporary block on one account after repeated failures. It is meant to slow down guessing.
+Lock message as a signal: The message appears only for valid usernames, so it leaks which accounts exist.
+Cluster bomb with null payloads: Repeats each username several times in one attack, so the lock is reached for real accounts.
+
+======================================
+THE ATTACK
+======================================
+
+Step 1: For each candidate username, send four wrong passwords. Invalid usernames never lock.
+A valid username produces the lock message, so it is identified.
+
+Step 2: Wait for the lock to expire.
+
+Step 3: Guess passwords for that username one at a time. If the lock appears, wait and retry the same password.
+The one that returns a 302 is the correct password.
+
+============================
+HOW TO SOLVE IT MANUALLY
+============================
+
+Send POST /login to Intruder and use a cluster bomb attack, with the username as the first payload and Null payloads
+for the second position, generating 5 payloads.
+Look for the username whose responses are longer and contain "too many incorrect login attempts".
+Run a Sniper attack on the password for that username, with a grep extraction rule for the error message.
+Find the password whose response contains no error message, wait for the lock to reset, then log in and open My account.
+
+=========================
+WHAT THIS SCRIPT DOES
+=========================
+
+* It asks for the lab URL and loads the candidate usernames and passwords from text files.
+* It tries four wrong passwords per username, and stops at the first one that shows the lock message.
+* It waits about a minute so the valid account is unlocked before guessing passwords.
+* It guesses passwords for that user one at a time. If the lock appears, it waits and retries the same password, so no guess is skipped.
+* It stops at the first 302 redirect and checks that the account page loads.
+
+=============================
+WHY THIS HAPPENS
+=============================
+
+The application reveals whether an account exists through its lock behaviour. Once the username is known, the lock only slows
+guessing down rather than stopping it, because the attacker can wait for it to reset.
+
+=============================
+HOW TO PREVENT THIS
+=============================
+
+Show the same message for locked and invalid accounts, and do not reveal whether a username exists.
+Apply lock and rate-limit rules to all usernames in the same way, including those that do not exist.
+Use stronger controls than a timed lock, such as multi-factor authentication or increasing delays per IP and per account.
+
+=============================
+ KEY POINTS TO REMEMBER
+=============================
+A lock message that appears only for real accounts is an enumeration signal.
+A timed lock slows guessing but does not stop it, so pair it with other controls.
+Keep account-state messages identical for every login attempt.
