@@ -1,1 +1,99 @@
 
+==================================================
+Authentication Lab 8: 2FA Broken Logic
+==================================================
+
+=======================
+WHAT THIS LAB IS ABOUT
+=======================
+
+The site uses a two-step login. After the password, the user enters a 4-digit code sent by email.
+The verification step trusts a verify parameter to decide which account is being checked.
+We can request a code for carlos, then brute-force it while sending verify=carlos with our own session.
+
+Goal: access carlos's account page without knowing his 2FA code.
+
+==============================
+HOW THE WEBSITE NORMALLY WORKS
+==============================
+
+You log in with a username and password. The server generates a 4-digit code for that account and sends it by email.
+You enter the code on the 2FA page, and the server signs you in if it matches.
+
+=======================
+ WHAT IS THE PROBLEM
+=======================
+
+The code is generated for whichever account is named in the verify parameter of GET /login2.
+The verification step (POST /login2) uses the same verify parameter to decide which account the code applies to,
+and it does not check that it matches the account that completed the password step.
+Our session can therefore submit guesses for carlos's code while holding our own pending login.
+
+===========================
+THREE THINGS TO UNDERSTAND
+===========================
+
+Verify parameter: Names the account that a 2FA step applies to. The server trusts it, so the client can change it.
+Pending login: After the password step, the session waits for the 2FA code. This session is the one we use to guess.
+Code space: The code is only four digits, so there are 10,000 possible values. Without a lockout, they can all be tried.
+
+======================================
+THE ATTACK
+======================================
+
+We first ask for a code for carlos:
+
+GET /login2?verify=carlos
+
+Then we log in as wiener in the same session and reach the 2FA page.
+Finally, we try every code against carlos's account:
+
+POST /login2
+mfa-code=0000&verify=carlos
+...
+mfa-code=9999&verify=carlos
+
+The one that returns 302 is correct. Following it gives access to carlos's account.
+
+============================
+HOW TO SOLVE IT MANUALLY
+============================
+
+Log in as wiener and note how POST /login2 uses the verify parameter.
+Log out, then send GET /login2 with verify=carlos in Burp Repeater, so a code is generated for carlos.
+Log in as wiener:peter and submit an invalid code.
+Send POST /login2 to Intruder, set verify=carlos, add a payload position to mfa-code, and brute-force 0000 to 9999.
+Load the 302 response in the browser and click My account. The lab is solved.
+
+=========================
+WHAT THIS SCRIPT DOES
+=========================
+
+* It asks for the lab URL and requests a 2FA code for carlos, using the same session.
+* It logs in as wiener with the password, which moves the session to the 2FA step.
+* It tries every four-digit code with verify set to carlos and stops at the first 302.
+* It loads /my-account with that session to confirm carlos's page is shown.
+
+The script never reads the email, because it does not need the code. It guesses the code directly.
+
+=============================
+WHY THIS HAPPENS
+=============================
+
+The 2FA check trusts a client-controlled value to choose the account it validates.
+Once that value can point at another user, the second factor protects nothing for that user.
+
+=============================
+HOW TO PREVENT THIS
+=============================
+
+Bind the 2FA step to the account from the password step, stored in the server-side session, not taken from a request parameter.
+Limit verification attempts per account, and expire codes after a few tries.
+Use a code that is generated and checked only for the logged-in pending user.
+
+=============================
+ KEY POINTS TO REMEMBER
+=============================
+Never let a client parameter decide which account a security check applies to.
+A four-digit code without an attempt limit can be brute-forced in seconds.
+Test multi-step flows by changing identifiers between steps, not only by skipping steps.
