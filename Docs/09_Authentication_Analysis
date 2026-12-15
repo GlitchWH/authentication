@@ -1,1 +1,88 @@
 
+==================================================
+Authentication Lab 9: Brute-Forcing a Stay-Logged-In Cookie
+==================================================
+
+=======================
+WHAT THIS LAB IS ABOUT
+=======================
+
+The site has a "Stay logged in" option. It sets a persistent cookie that keeps the user signed in after the browser closes.
+The cookie is predictable, so we can build a valid one for Carlos from a list of candidate passwords.
+
+Goal: brute-force Carlos's stay-logged-in cookie and access his account page.
+
+==============================
+HOW THE WEBSITE NORMALLY WORKS
+==============================
+
+When you log in with "Stay logged in" selected, the server sets a cookie named stay-logged-in.
+When a later request carries that cookie, the server signs you in without asking for a password.
+
+=======================
+ WHAT IS THE PROBLEM
+=======================
+
+The cookie is built from the username and an unsalted MD5 hash of the password, then Base64-encoded:
+base64(username + ':' + md5(password)).
+Anyone who knows the format and a username can compute a valid cookie for any candidate password.
+
+===========================
+THREE THINGS TO UNDERSTAND
+===========================
+
+Base64: An encoding, not encryption. It is easy to decode, so the structure of the cookie is visible to anyone.
+Unsalted MD5: A fast hash with no secret mixed in. Candidate passwords can be hashed quickly and compared.
+Authenticated page check: The Update email button only appears on an authenticated account page, so its presence confirms a valid cookie.
+
+======================================
+THE ATTACK
+======================================
+
+For each candidate password:
+
+1. Hash it with MD5.
+2. Build the string carlos:<hash> and Base64-encode it.
+3. Send GET /my-account?id=carlos with that value as the stay-logged-in cookie.
+4. If the response contains "Update email", the password is correct.
+
+============================
+HOW TO SOLVE IT MANUALLY
+============================
+
+Log in as wiener with Stay logged in selected, and inspect the cookie. Decode it to confirm the format.
+Log out, then in Burp Intruder use the stay-logged-in cookie as the payload position.
+Set the payload processing rules in order: Hash MD5, Add prefix carlos:, Encode Base64.
+Use the candidate password list, and add a grep match for "Update email".
+The one matching response gives the valid cookie for Carlos.
+
+=========================
+WHAT THIS SCRIPT DOES
+=========================
+
+* It asks for the lab URL and loads the candidate passwords from passwords.txt.
+* It first builds a cookie for wiener:peter and checks that it loads wiener's account page. This confirms the format.
+* It then builds a cookie for carlos with each candidate password and checks the response for "Update email".
+* It stops at the first match and prints the password and the cookie.
+
+=============================
+WHY THIS HAPPENS
+=============================
+
+The application makes its persistent login token from information an attacker can know or guess.
+A password hash that is fast and unsalted does not protect a password that appears on a common list.
+
+=============================
+HOW TO PREVENT THIS
+=============================
+
+Use a random, unguessable token for "stay logged in", stored server-side and linked to the session.
+Never build authentication tokens from the username and a password hash.
+Invalidate persistent tokens after a password change, and rotate them regularly.
+
+=============================
+ KEY POINTS TO REMEMBER
+=============================
+Base64 is encoding, not protection, so a cookie made from guessable parts is easy to forge.
+A fast unsalted hash of a password can be brute-forced quickly.
+Use random server-side tokens for persistent login, not derived values.
