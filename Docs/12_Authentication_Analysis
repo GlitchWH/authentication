@@ -1,0 +1,96 @@
+==================================================
+Authentication Lab 12: Brute-Forcing a User Password via Password Change
+==================================================
+
+=======================
+WHAT THIS LAB IS ABOUT
+=======================
+
+The password change form reveals whether the current password was correct, even when the new passwords do not match.
+A wrong current password returns "Current password is incorrect". A correct current password with two different new passwords returns "New passwords do not match".
+We use that difference to test candidate passwords for Carlos's account.
+
+Goal: find Carlos's password from the candidate list, then log in and open his account page.
+
+==============================
+HOW THE WEBSITE NORMALLY WORKS
+==============================
+
+A logged-in user enters their current password and a new password twice. The server checks the current password, then checks that the two new passwords match.
+The username is sent as a hidden field in the form.
+
+=======================
+ WHAT IS THE PROBLEM
+=======================
+
+The server checks the current password before it checks the new passwords, and each check returns a different message.
+An attacker can use the message to tell whether a guessed password is correct, without logging in as the victim.
+Because the two new passwords are deliberately different, the form never changes the password, so guesses can continue without locking the account.
+
+===========================
+THREE THINGS TO UNDERSTAND
+===========================
+
+Hidden username field: The form sends the account name, so the attacker can change it to carlos while logged in as wiener.
+Mismatched new passwords: Forcing a mismatch means the server always reaches the new-password check. Its message shows whether the current password was correct.
+Response marker: The text "New passwords do not match" identifies the correct password in the response.
+
+======================================
+THE ATTACK
+======================================
+
+We send POST /my-account/change-password with:
+
+username=carlos
+current-password=<candidate>
+new-password-1=peter1
+new-password-2=peter2
+
+A wrong candidate returns "Current password is incorrect".
+The correct one returns "New passwords do not match", which identifies the password.
+
+============================
+HOW TO SOLVE IT MANUALLY
+============================
+
+Log in as wiener:peter and submit the change-password form once with two different new passwords, to see the messages.
+Send POST /my-account/change-password to Burp Intruder.
+Change username to carlos, put a payload position on current-password, and keep the two new passwords different.
+Use the candidate password list as the payload set, and add a grep match for "New passwords do not match".
+Start the attack and note the password on the matching response.
+Log out, log in as carlos with that password, and open My account. The lab is solved.
+
+=========================
+WHAT THIS SCRIPT DOES
+=========================
+
+* It logs in as wiener, so the session is valid for the change-password form.
+* It loads the candidate passwords from passwords.txt.
+* For each candidate, it sends the change-password request with username=carlos, the candidate as current-password, and two different new passwords.
+* It checks each response for "New passwords do not match" and stops at the first match.
+* It prints the password. Logging in as Carlos is still done in the browser.
+
+The script has no CSRF token, because the Burp request for this form doesn't include one.
+
+=============================
+WHY THIS HAPPENS
+=============================
+
+The password change form reveals the result of the current-password check through its error messages.
+Each guess returns a message that tells the attacker whether it was right, so the password can be found without logging in.
+Using a different protection path, the password change form, bypasses any lockout on the login form.
+
+=============================
+HOW TO PREVENT THIS
+=============================
+
+Check the current password first, and return one generic error that does not reveal which check failed.
+Apply the same lockout and rate limiting to the password change form as to the login form.
+Never let the client choose the username on a change-password request. Use the username from the session.
+
+=============================
+ KEY POINTS TO REMEMBER
+=============================
+Different error messages for different failures can leak whether a password is correct.
+A brute-force protection on one form can be bypassed through another form that checks the same password.
+Take the account identity from the session, never from a hidden field.
