@@ -1,1 +1,92 @@
+==================================================
+Authentication Lab 11: Password Reset Poisoning via Middleware
+==================================================
 
+=======================
+WHAT THIS LAB IS ABOUT
+=======================
+
+The site sends a password reset link by email. The link contains a unique token that proves the person resetting the password owns the account.
+The domain in the reset link is built from the X-Forwarded-Host header, which the attacker controls. Carlos clicks links in emails without checking them, so we can make his reset link point to our exploit server and capture his token.
+
+Goal: log in to Carlos's account.
+
+==============================
+HOW THE WEBSITE NORMALLY WORKS
+==============================
+
+When you request a password reset, the server emails you a link such as https://YOUR-SHOP/forgot-password?temp-forgot-password-token=<token>.
+Opening the link shows a form where you set a new password, as long as the token is valid.
+
+=======================
+ WHAT IS THE PROBLEM
+=======================
+
+The server builds the domain in the reset link from the X-Forwarded-Host header, without checking it against the real site.
+An attacker who requests a reset for a victim can set that header to their own domain. The victim's email then contains a link to the attacker's server, and the real token is sent with it.
+
+===========================
+THREE THINGS TO UNDERSTAND
+===========================
+
+Reset token: A secret value that should be known only to the account owner and the server.
+X-Forwarded-Host: A header that proxies use to pass the original host name. The server trusts it, so the client can set any value.
+Token leakage: Whoever opens the poisoned link sends the token to the attacker's server, and the attacker can use it on the real site.
+
+======================================
+THE ATTACK
+======================================
+
+We send a reset request for carlos with the header pointing to our exploit server:
+
+POST /forgot-password
+username=carlos
+X-Forwarded-Host: YOUR-EXPLOIT-SERVER-ID.exploit-server.net
+
+The reset email sent to Carlos contains a link to our exploit server, with his token in the query string.
+When Carlos clicks it, his browser requests our server with the token, and the request appears in the access log.
+We then use that token on the real site's reset form to set a new password for Carlos.
+
+============================
+HOW TO SOLVE IT MANUALLY
+============================
+
+Step 1: Log in as wiener:peter. Request a password reset for wiener, and open the email in the exploit server's email client to see the normal reset link.
+
+Step 2: Note your exploit server URL. In Burp Repeater, send POST /forgot-password with username set to carlos and the header X-Forwarded-Host set to YOUR-EXPLOIT-SERVER-ID.exploit-server.net.
+
+Step 3: Wait a minute or two, then open the exploit server's access log. Find the GET /forgot-password request with the Victim user agent, and copy the temp-forgot-password-token value.
+
+Step 4: In the email client, copy the valid reset link from wiener's email, which points to the real site. Replace its temp-forgot-password-token value with the stolen token, load the URL, and set a new password for carlos.
+
+Step 5: Log in as carlos with the new password. The lab is solved when the banner shows Solved.
+
+=========================
+WHAT THIS SCRIPT DOES
+=========================
+
+Not applicable. The solve is done manually, because the token has to be copied from the access log after Carlos clicks the link.
+An optional script can send the reset request for carlos, which is the only automatable step.
+
+=============================
+WHY THIS HAPPENS
+=============================
+
+The application trusts a header that the client sets when it builds a link to send to another person.
+A link built from untrusted input can send the victim's secret to a domain the attacker controls.
+
+=============================
+HOW TO PREVENT THIS
+=============================
+
+Build reset links from a fixed domain stored in configuration, never from request headers.
+Validate the Host and X-Forwarded-Host headers against an allowlist, or ignore them.
+Expire reset tokens quickly and make them single-use.
+Train users not to click reset links they did not request, and show the domain clearly in emails.
+
+=============================
+ KEY POINTS TO REMEMBER
+=============================
+A password reset link is a credential, so it must never be sent to an attacker-controlled host.
+Headers a client can set must not decide the domain in links sent by email.
+Reset poisoning needs no password, only a victim who clicks the link.
