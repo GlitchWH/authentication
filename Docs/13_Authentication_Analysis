@@ -1,1 +1,91 @@
+==================================================
+Authentication Lab 13: Broken Brute-Force Protection, Multiple Credentials per Request
+==================================================
 
+=======================
+WHAT THIS LAB IS ABOUT
+=======================
+
+The login form accepts JSON, and the password field can hold a list of values instead of a single string.
+The brute-force protection counts failed login attempts per request, not per password guessed.
+By sending every candidate password in one request, we get many guesses past the protection at once.
+
+Goal: brute-force Carlos's password, then log in and open his account page.
+
+==============================
+HOW THE WEBSITE NORMALLY WORKS
+==============================
+
+The login request sends a username and a single password as JSON.
+The server checks the pair and returns 302 on success, or an error on failure.
+After repeated failed requests, the server starts blocking further attempts.
+
+=======================
+ WHAT IS THE PROBLEM
+=======================
+
+The server accepts an array in the password field and checks each entry against the account's password.
+The protection counts one failed request as one failed attempt, even though the request contains many guesses.
+An attacker can therefore test the whole candidate list in a single request.
+
+===========================
+THREE THINGS TO UNDERSTAND
+===========================
+
+JSON body: Data sent as structured text, such as {"username": "...", "password": "..."}. Its types are part of the request, so a string and an array are both valid.
+Array in place of a string: The server's check accepts a list, and it returns a success response if any item matches.
+Per-request counting: The lockout treats the whole request as one attempt, so a large list does not trigger it.
+
+======================================
+THE ATTACK
+======================================
+
+We send one login request with the password as an array:
+
+{
+  "username": "carlos",
+  "password": ["123456", "password", "qwerty", ...]
+}
+
+If one of the candidates is correct, the server responds with 302, which means a successful login.
+The response's redirect URL is then loaded in the browser to create the session.
+
+============================
+HOW TO SOLVE IT MANUALLY
+============================
+
+Investigate the login page with Burp running, and send the JSON POST /login request to Repeater.
+Replace the single password string with an array containing all the candidate passwords.
+Send the request. A 302 response means one of the passwords is correct.
+Right-click the response, choose Show response in browser, and load the URL.
+Click My account to open Carlos's account page. The lab is solved.
+
+=========================
+WHAT THIS SCRIPT DOES
+=========================
+
+Not written for this lab. One Repeater request does the whole job, and Burp shows the 302 directly, so a script adds nothing.
+If you want one, it would load the candidate passwords, send them as a JSON array in a single POST /login, and report whether the response is a 302.
+
+=============================
+WHY THIS HAPPENS
+=============================
+
+The login check does not verify that the password is a single string before comparing it.
+The brute-force protection counts requests rather than the guesses inside them, so a single request carries the whole attack past the limit.
+
+=============================
+HOW TO PREVENT THIS
+=============================
+
+Accept only the expected types. Reject a JSON value for password unless it is a string.
+Count failed attempts per guessed credential, not per request.
+Limit the size of login payloads, and rate-limit by account as well as by IP.
+Validate input at the same layer as the login check, so every input path gets the same checks.
+
+=============================
+ KEY POINTS TO REMEMBER
+=============================
+A lockout that counts requests can be bypassed by sending many guesses in one request.
+Strict input types prevent unexpected structures, such as arrays, from reaching authentication logic.
+Test every input format the login endpoint accepts, not only the form the browser sends.
