@@ -1,1 +1,88 @@
+==================================================
+Authentication Lab 14: 2FA Brute-Forcing
+==================================================
 
+=======================
+WHAT THIS LAB IS ABOUT
+=======================
+
+The site uses two-factor authentication with a 4-digit code emailed to the user. We know Carlos's username and password,
+but not his code. The verification step does not limit guesses, but the session is logged out after two wrong codes.
+
+Goal: brute-force Carlos's 2FA code, then access his account page.
+
+==============================
+HOW THE WEBSITE NORMALLY WORKS
+==============================
+
+You log in with a username and password. The server generates a 4-digit code and asks for it.
+Entering the correct code completes the login. A wrong code is rejected, and after two wrong codes the session is logged out.
+
+=======================
+ WHAT IS THE PROBLEM
+=======================
+
+The code space is only 10,000 values, and the lockout is a logout rather than an account lock.
+Logging in again gives a fresh session with a new code, so an attacker can keep guessing by logging in between attempts.
+
+===========================
+THREE THINGS TO UNDERSTAND
+===========================
+
+Logout after failures: The server ends the session after two wrong codes. The attacker must log in again to keep guessing.
+Code reset: A new login generates a new code, so guesses must be made against the code from the current login.
+Session handling: Burp can repeat the login steps automatically (a macro) before each request, which is what makes the attack work.
+
+======================================
+THE ATTACK
+======================================
+
+For each candidate code:
+
+1. Log in as carlos:montoya in a new session. This moves the session to the 2FA step.
+2. Submit one code from 0000 to 9999.
+3. A wrong code returns 200. The correct code returns 302 to /my-account.
+
+============================
+HOW TO SOLVE IT MANUALLY
+============================
+
+Log in as carlos in Burp and submit a wrong code.
+In Settings > Sessions, add a session handling rule with Include all URLs, and add a macro that replays GET /login, POST /login, and GET /login2.
+Test the macro, then send POST /login2 to Intruder with a payload position on mfa-code.
+Use Numbers from 0 to 9999, with 4 integer digits and 0 fraction digits. Set the resource pool to 1 concurrent request.
+When a request returns 302, show the response in the browser, then click My account.
+
+=========================
+WHAT THIS SCRIPT DOES
+=========================
+
+* It asks for the lab URL.
+* For each code, it logs in as carlos in a new session, then loads the 2FA page so the code is generated for that session.
+* It submits one code and checks for a 302 that goes to /my-account.
+* It confirms the session is carlos by loading /my-account.
+* It retries a request up to three times on network errors, then moves on.
+
+The script runs one guess at a time. Parallel guesses could overwrite each other's codes, so it's slower but more reliable.
+
+=============================
+WHY THIS HAPPENS
+=============================
+
+The 2FA step has a small code space and no per-account attempt limit. The logout is not enough to stop guessing,
+because logging in again is free and produces a new code to guess.
+
+=============================
+HOW TO PREVENT THIS
+=============================
+
+Lock or slow down the account after a set number of wrong codes, and do not rely on logout alone.
+Expire each code after one attempt, and rate-limit the verification endpoint per account.
+Use longer codes, or a authenticator app code that changes less predictably.
+
+=============================
+ KEY POINTS TO REMEMBER
+=============================
+A 4-digit code without an attempt limit can be brute-forced in minutes.
+Logging out after failures does not stop an attacker who can log in again.
+Account-level rate limits on the verification step are what actually stop this attack.
